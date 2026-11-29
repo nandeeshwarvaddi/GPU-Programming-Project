@@ -1,133 +1,85 @@
-# GPU Programming Project: Parallel BFS, SSSP and PageRank
+GPU Programming Project: Parallel BFS, SSSP and PageRank
+CUDA C++ implementations of Breadth-First Search (BFS), Bellman-Ford Single-Source Shortest Path (SSSP) and PageRank, with sequential CPU references for correctness and performance comparison.
 
-## Overview
-This project implements three graph algorithms using NVIDIA CUDA:
-1. **Breadth-First Search (BFS):** Parallel level-by-level graph traversal.
-2. **Single-Source Shortest Path (SSSP):** Bellman-Ford shortest paths, including negative edge weights.
-3. **PageRank:** Iterative vertex-importance computation using a damping factor.
+See [PROJECT_REPORT.md](PROJECT_REPORT.md) for the implementation summary, experimental results and limitations.
+1. Requirements
+- NVIDIA CUDA-capable GPU with compute capability 6.0 or newer (PageRank uses double-precision atomicAdd).
+- Compatible NVIDIA driver and CUDA Toolkit with nvcc supporting C++17 and the selected GPU architecture.
+- Supported host C++ compiler (GCC on Linux or MSVC on Windows).
+- Sufficient host and device memory for the selected graph size.
+Documented environments: Google Colab with Tesla T4 (sm_75) and a separate SSSP test environment using RTX 3050 Laptop GPU (sm_86), Windows 11, CUDA 13.3 and MSVC.
 
-## Technologies and Environment
-- CUDA C/C++, NVIDIA CUDA Toolkit (`nvcc`)
-- Google Colab, NVIDIA Tesla T4 GPU
-- Compute capability 7.5; compilation architecture `sm_75`
-
-## Repository Structure
-- `BFS/` - CUDA BFS implementations and test graphs.
-- `Pagerank/` - CUDA PageRank implementation.
-- `SSSP-BellmanFord/` - CUDA Bellman-Ford implementation and test graphs.
-
-## 1. Breadth-First Search (BFS)
-
-### Implementation
-- `BFS.cu`: Original static-graph implementation using an adjacency matrix.
-- `BFS_FileInput.cu`: File-input implementation for evaluating different graphs.
-- Uses current/next frontiers, a visited array, `atomicCAS()`, `atomicAdd()`, and level-synchronous kernel execution.
-- The file-input version compares GPU distances against a CPU BFS reference.
-
-### Compile and run
-```bash
-nvcc -O3 -arch=sm_75 BFS/BFS.cu -o bfs
-nvcc -O3 -arch=sm_75 BFS/BFS_FileInput.cu -o bfs_file
+From a terminal at the repository root, check the tools:
+nvidia-smi
+nvcc --version
+2. Repository structure
+.
+├── README.md
+├── PROJECT_REPORT.md
+├── BFS_Comparision/
+│   ├── bfs_comparision.cu
+│   └── README_CPU_GPU_BFS_Comparison.md
+├── BFS_Testinput/
+│   ├── BFS_FileInput.cu
+│   └── Testfiles/                 # 4 unweighted graphs
+├── SSSP-BellmanFord/
+│   ├── sssp.cu
+│   ├── README.md
+│   └── Testfiles/                 # 12 weighted graphs
+├── Pagerank/
+│   ├── Pagerank.cu
+│   └── README.md
+└── .vscode/                       # Optional editor settings
+3. Build instructions
+Run from the repository root. The following commands target Tesla T4. Replace sm_75 with the architecture supported by your GPU (for example, sm_86 for the RTX 3050 Laptop GPU); the installed CUDA Toolkit must support that target. No CMake or third-party libraries are required.
+nvcc -O3 -std=c++17 -arch=sm_75 BFS_Comparision/bfs_comparision.cu -o bfs
+nvcc -O3 -std=c++17 -arch=sm_75 BFS_Testinput/BFS_FileInput.cu -o bfs_file
+nvcc -O3 -std=c++17 -arch=sm_75 SSSP-BellmanFord/sssp.cu -o sssp
+nvcc -O3 -std=c++17 -arch=sm_75 Pagerank/Pagerank.cu -o pagerank
+On Windows, use a Visual Studio Developer Command Prompt or Developer PowerShell with CUDA configured, substitute the appropriate -arch flag, append .exe to each output name, and run the corresponding .exe (e.g. ./bfs.exe in PowerShell). The .vscode configurations are optional and contain machine-specific settings; they are not required for these builds.
+4. Run and verify
+4.1 BFS
+The static BFS example uses an adjacency matrix and reports CPU and GPU execution times. The file-input version uses CSR, level-synchronous frontiers, atomicCAS and atomicAdd, and reports GPU traversal time and exact CPU/GPU distance agreement.
 ./bfs
-./bfs_file BFS/Testfiles/graph_small.txt
-```
-
-### BFS Evaluation
-| Graph | Vertices | Edges | Result |
-|---|---:|---:|---|
-| Small connected | 5 | 5 | PASS |
-| Disconnected | 7 | 4 | PASS |
-| Large chain | 1,000 | 999 | PASS |
-| Random sparse | 10,000 | 40,000 | PASS |
-
-All four file-input tests passed CPU/GPU distance comparison. The disconnected graph correctly identified unreachable vertices.
-
-## 2. Single-Source Shortest Path (SSSP)
-
-### Implementation
-SSSP uses Bellman-Ford with CUDA parallel edge relaxation:
-- CPU Bellman-Ford reference and CSR graph representation.
-- CUDA relaxation kernel using `atomicMin()`.
-- Double-buffered distance arrays and a changed flag for convergence.
-- CPU/GPU distance comparison and CSR transfer verification.
-
-### Compile and run
-```bash
-nvcc -O3 -arch=sm_75 SSSP-BellmanFord/sssp.cu -o sssp
+./bfs_file BFS_Testinput/Testfiles/graph_small.txt
+./bfs_file BFS_Testinput/Testfiles/graph_disconnected.txt
+./bfs_file BFS_Testinput/Testfiles/graph_large.txt
+./bfs_file BFS_Testinput/Testfiles/graph_10000.txt
+The optional second argument to bfs_file selects the source vertex (default 0):
+./bfs_file BFS_Testinput/Testfiles/graph_small.txt 2
+File input: first line V E, followed by E lines u v (zero-based undirected edges). Expected verification: Result Verification: PASSED (static example) and CPU/GPU distance comparison: PASS (file input). From source 0 the disconnected test reaches 4 of 7 vertices.
+4.2 Bellman-Ford SSSP
+The CPU reference uses in-place relaxation. The GPU uses outgoing-edge CSR, one thread per vertex, atomicMin, double buffering and a convergence flag. The source is fixed at 0 and the current implementation uses 512 threads per block.
 ./sssp SSSP-BellmanFord/Testfiles/Graph.txt
-```
-
-### SSSP Evaluation
-Twelve graph files were tested, including small, large sparse, and negative-weight graphs. All passed CPU/GPU distance comparison and CSR transfer verification.
-
-Selected Tesla T4 benchmark results:
-
-| Graph | Vertices | Edges | CPU (ms) | GPU Kernel (ms) |
-|---|---:|---:|---:|---:|
-| Benchmark 1 | 5,000 | 29,999 | 0.254 | 2.764 |
-| Benchmark 2 | 10,000 | 59,999 | 0.445 | 2.994 |
-| Benchmark 3 | 25,000 | 149,999 | 1.202 | 4.130 |
-| Benchmark 4 | 50,000 | 299,999 | 2.701 | 9.982 |
-
-**Observation:** Results were correct, but the GPU implementation was slower than the CPU reference in these experiments. Iterative relaxation and GPU execution overhead affect performance.
-
-**Limitation:** Explicit negative-cycle detection is not implemented.
-
-## 3. PageRank
-
-### Implementation
-The CUDA PageRank implementation uses incoming-edge CSR representation:
-- CPU sequential reference.
-- CUDA initialization, contribution, and rank-update kernels.
-- Shared-memory reduction for dangling-vertex rank.
-- CPU/GPU numerical verification.
-
-Parameters: damping factor 0.85, convergence tolerance `1e-6`, maximum 100 iterations. Block sizes tested: 64, 128, 256, 512, and 1024.
-
-### Compile and run
-```bash
-nvcc -O3 -arch=sm_75 Pagerank/Pagerank.cu -o pagerank
+./sssp SSSP-BellmanFord/Testfiles/NegativeWeightGraph.txt
+./sssp SSSP-BellmanFord/Testfiles/GraphBenchmark3.txt
+To run all 12 supplied datasets on Linux or Colab using Bash:
+for graph in SSSP-BellmanFord/Testfiles/*.txt; do
+  ./sssp "$graph" || exit 1
+done
+File input: first line V E, followed by E lines u v weight (zero-based directed edges and integer weights). Expected checks: CPU vs GPU SSSP: PASS and GPU CSR transfer verification: PASS. Inspect both printed checks; the current SSSP executable can return zero even when a comparison fails. Negative weights are supported, but reachable negative cycles are not detected.
+4.3 PageRank
+PageRank uses incoming-edge CSR, contribution and update kernels, shared-memory reductions, atomic accumulation and double buffering. Parameters: damping 0.85, convergence tolerance 1e-6, maximum 100 iterations and verification tolerance 1e-6. Block sizes 64, 128, 256, 512 and 1024 are automatically tested, subject to device support.
 ./pagerank --random 1000 8
 ./pagerank --random 10000 8
 ./pagerank --random 100000 8
 ./pagerank --random 1000000 8
-```
-The arguments specify the number of vertices and average out-degree.
+The arguments are vertex count and target average out-degree; the random generator uses a fixed seed. The program also accepts a directed edge list with one u v pair per line (no V E header; # and % comments are allowed):
+printf '0 1\n0 2\n1 3\n2 3\n3 4\n' > pagerank_input.txt
+./pagerank pagerank_input.txt
+Expected output: PASS for each supported block size, Verification: all GPU results match the CPU reference, and GPU rank sum approximately 1. The program prints the rank sum of the last tested GPU configuration; it is informational rather than a separate pass/fail assertion.
+5. Documented evaluation summary
+Algorithm	Experiments	Reported outcome
+BFS	Four file-input graphs, 5–10,000 vertices	CPU/GPU distance checks passed
+SSSP	Twelve weighted graph files, including negative edges	Distance and CSR transfer checks passed; speedup varied
+PageRank	Four graph sizes, up to 1 million vertices	CPU/GPU checks passed; best reported 13.88× kernel and 10.34× end-to-end speedup
 
-### PageRank Evaluation
-All five tested block sizes passed CPU-reference verification.
 
-| Vertices | Edges | CPU (ms) | GPU Kernel (ms) | GPU End-to-End (ms) |
-|---:|---:|---:|---:|---:|
-| 1,000 | 8,123 | 0.261 | 0.260 | 0.783 |
-| 10,000 | 80,839 | 2.594 | 0.324 | 0.946 |
-| 100,000 | 798,632 | 26.711 | 2.297 | 4.364 |
-| 1,000,000 | 7,998,465 | 543.090 | 39.140 | 52.523 |
-
-For one million vertices, the best measured configuration was 1,024 threads per block:
-- Kernel speedup: approximately 13.88x.
-- End-to-end speedup: approximately 10.34x.
-- GPU rank sum: approximately 1.0.
-- CPU/GPU verification: PASS.
-
-## Overall Evaluation Summary
-| Algorithm | Evaluation | Correctness |
-|---|---|---|
-| BFS | Four file-input graphs | All passed |
-| SSSP | Twelve graph files | All passed |
-| PageRank | Four graph sizes and five block sizes | All passed |
-
-## Limitations and Future Improvements
-- Implement CSR-based BFS for large sparse graphs.
-- Improve GPU performance for SSSP.
-- Add negative-cycle detection to SSSP.
-- Reduce synchronization and memory-transfer overhead.
-- Evaluate more graph structures and densities.
-- Test additional CUDA architectures.
-- Repeat timing experiments for more stable measurements.
-
-## Contributors
-This is a collaborative academic GPU Programming project. Contributions include algorithm implementation, CUDA development, testing, performance evaluation, and documentation. Refer to the repository commit history and pull requests for individual contributions.
-
-## Conclusion
-This project demonstrates GPU implementations of BFS, Bellman-Ford SSSP, and PageRank. The experiments show that GPU acceleration depends on graph size, graph structure, algorithm design, and execution overhead. PageRank achieved significant speedups on larger graphs, while the tested SSSP implementation remained slower than its CPU reference.
+These are previously recorded measurements and checks from the project documentation, not guaranteed timings on another GPU. For numerical results and distinctions between timing intervals, see [PROJECT_REPORT.md](PROJECT_REPORT.md). The [SSSP detailed documentation](SSSP-BellmanFord/README.md) describes the separate RTX 3050 experiments.
+6. Limitations
+- BFS uses host-controlled frontier iteration; narrow frontiers and high-diameter graphs can limit GPU utilization.
+- Bellman-Ford requires repeated synchronization and does not explicitly detect negative cycles; extreme integer weights may overflow distance calculations.
+- Graph-degree imbalance can affect all three algorithms. Timing results are hardware- and workload-dependent.
+- Further work includes repeated benchmarking, raw timing logs, load balancing and reducing synchronization and transfer overhead.
+7. Contributors
+This is a collaborative academic GPU Programming project. Refer to the repository commit history and pull requests for individual contributions.
