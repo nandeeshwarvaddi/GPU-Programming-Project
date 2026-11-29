@@ -2,7 +2,7 @@
 
 CUDA C++ implementations of Breadth-First Search (BFS), Bellman-Ford Single-Source Shortest Path (SSSP) and PageRank, with sequential CPU references for correctness and performance comparison.
 
-See [PROJECT_REPORT.md](PROJECT_REPORT.md) for the implementation summary, experimental results and limitations.
+See [PROJECT_REPORT.pdf](PROJECT_REPORT.pdf) for the implementation summary, experimental results and limitations.
 
 ## 1. Requirements
 
@@ -125,7 +125,7 @@ Expected output: `PASS` for each supported block size, `Verification: all GPU re
 | SSSP | Twelve weighted graph files, including negative edges | Distance and CSR transfer checks passed; speedup varied |
 | PageRank | Four graph sizes, up to 1 million vertices | CPU/GPU checks passed; best reported 13.88× kernel and 10.34× end-to-end speedup |
 
-These are previously recorded measurements and checks from the project documentation, not guaranteed timings on another GPU. For numerical results and distinctions between timing intervals, see [PROJECT_REPORT.md](PROJECT_REPORT.md). The [SSSP detailed documentation](SSSP-BellmanFord/README.md) describes the separate RTX 3050 experiments.
+These are previously recorded measurements and checks from the project documentation, not guaranteed timings on another GPU. For numerical results and distinctions between timing intervals, see [PROJECT_REPORT.pdf](PROJECT_REPORT.pdf). The [SSSP detailed documentation](SSSP-BellmanFord/README.md) describes the separate RTX 3050 experiments.
 
 ## 6. Limitations
 
