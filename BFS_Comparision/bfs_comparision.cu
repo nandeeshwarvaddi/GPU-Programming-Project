@@ -8,13 +8,14 @@ using namespace std;
 using namespace std::chrono;
 
 // Check CUDA errors
-#define CUDA_CHECK(call) \{ \
-    cudaError_t err = call; \
+#define CUDA_CHECK(call) do { \
+    cudaError_t err = (call); \
     if (err != cudaSuccess) { \
-        cerr << "CUDA Error: " << cudaGetErrorString(err) << endl; \
+        cerr << "CUDA Error: " \
+             << cudaGetErrorString(err) << endl; \
         exit(EXIT_FAILURE); \
     } \
-}
+} while (0)
 // 1. SEQUENTIAL BFS - CPU IMPLEMENTATION
 void cpuBFS(const vector<int>& adj,vector<int>& distance,int V,int source){
     vector<int> visited(V, 0);
